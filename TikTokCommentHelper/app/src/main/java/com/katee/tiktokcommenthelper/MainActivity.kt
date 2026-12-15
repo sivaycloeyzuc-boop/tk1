@@ -36,9 +36,22 @@ class MainActivity : Activity() {
         action("1. 打开无障碍设置") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        action("2. 开始辅助") {
-            prefs.edit().putBoolean("running", true).apply()
-            status.text = "状态：已开启。请打开 TikTok，并展开你自己视频的评论区。"
+        action("2. 开始辅助（自动打开 TikTok）") {
+            val enabled = Settings.Secure.getString(
+                contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty().contains(packageName, ignoreCase = true)
+            if (!enabled) {
+                prefs.edit().putBoolean("running", false).apply()
+                status.text = "请先在无障碍设置中启用「TikTok 评论助手」，返回后再点开始辅助。"
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                prefs.edit().putBoolean("running", true).apply()
+                status.text = "辅助已启动，正在打开 TikTok。请进入自己发布的视频并展开评论区。"
+                val intent = packageManager.getLaunchIntentForPackage("com.zhiliaoapp.musically")
+                    ?: packageManager.getLaunchIntentForPackage("com.ss.android.ugc.trill")
+                if (intent != null) startActivity(intent)
+                else status.text = "辅助已启动，但未找到 TikTok；请先安装 TikTok 后手动打开。"
+            }
         }
         action("暂停") {
             prefs.edit().putBoolean("running", false).apply()
