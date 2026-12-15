@@ -2,10 +2,12 @@ package com.example.tiktoklikeassistant
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Path
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.accessibilityservice.GestureDescription
 
 class CommentScrollAccessibilityService : AccessibilityService() {
     private var lastActionAt = 0L
@@ -28,91 +30,78 @@ class CommentScrollAccessibilityService : AccessibilityService() {
         if (!prefs.getBoolean("scroll_assistant_running", false)) return
 
         val root = rootInActiveWindow ?: return
-        val packageName = event?.packageName?.toString() ?: root.packageName?.toString()
-        if (packageName != "com.zhiliaoapp.musically" &&
-            packageName != "com.ss.android.ugc.trill") return
+        val activePackage = root.packageName?.toString()
+            ?: event?.packageName?.toString()
+        if (activePackage != "com.zhiliaoapp.musically" &&
+            activePackage != "com.ss.android.ugc.trill") return
 
         val now = SystemClock.elapsedRealtime()
-        if (now - lastActionAt < 1000L) return
+        if (now - lastActionAt < 1800L) return
 
-        // TikTok often places the "Comments" heading outside the actual scrollable list.
-        // Detect the comments panel in the whole active window, then locate a scrollable
-        // descendant within that window rather than requiring the label inside that node.
-        if (!containsCommentUi(root, 0)) {
-            if (now - lastStatusAt > 3000L) {
-                saveStatus("已运行：等待识别 TikTok 评论面板")
-                lastStatusAt = now
-            }
+        val markerBounds = findCommentMarker(root, 0) ?: run {
+            updateStatusThrottled("已连接 TikTok，正在等待评论面板")
             return
         }
 
-        val candidate = findCommentsList(root)
-        if (candidate == null) {
-            if (now - lastStatusAt > 3000L) {
-                saveStatus("已识别评论界面，但未找到可滚动列表")
-                lastStatusAt = now
-            }
+        val display = resources.displayMetrics
+        val width = display.widthPixels
+        val height = display.heightPixels
+        val x = (width / 2).toFloat()
+        val startY = (height * 0.90f).coerceAtMost((height - 40).toFloat())
+        val endY = (markerBounds.bottom + height * 0.12f)
+            .coerceAtLeast(height * 0.52f)
+            .coerceAtMost(height * 0.78f)
+
+        if (startY - endY < 100f) {
+            updateStatusThrottled("已找到评论标题，但评论列表区域无法确定")
             return
         }
 
-        if (candidate.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
-            lastActionAt = now
-            saveStatus("已向下滚动评论列表")
-        } else {
-            lastActionAt = now
-            saveStatus("已到达列表底部，或 TikTok 暂不接受滚动")
+        val path = Path().apply {
+            moveTo(x, startY)
+            lineTo(x, endY)
         }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 420))
+            .build()
+
+        lastActionAt = now
+        val dispatched = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                saveStatus("已向评论区域发送滚动手势")
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                saveStatus("系统取消了评论区滚动手势")
+            }
+        }, null)
+
+        if (!dispatched) saveStatus("系统未接受滚动手势")
     }
 
-    private fun containsCommentUi(node: AccessibilityNodeInfo, depth: Int): Boolean {
-        if (depth > 12) return false
-        val label = (node.text?.toString() ?: "") + " " +
-            (node.contentDescription?.toString() ?: "")
-        val markers = listOf(
-            "评论", "comments", "add a comment", "添加评论",
-            "post a comment", "发表评论"
-        )
-        if (markers.any { label.contains(it, ignoreCase = true) }) return true
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            if (containsCommentUi(child, depth + 1)) return true
-        }
-        return false
-    }
-
-    private fun findCommentsList(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        val candidates = mutableListOf<Pair<AccessibilityNodeInfo, Long>>()
-        collectScrollable(root, candidates, 0)
-        if (candidates.isEmpty()) return null
-
-        val screenArea = resources.displayMetrics.widthPixels.toLong() *
-            resources.displayMetrics.heightPixels.toLong()
-        // Prefer a substantial, smaller scroll container (typically the comments sheet)
-        // over a full-screen feed container behind it.
-        return candidates
-            .filter { it.second >= screenArea / 12L }
-            .minByOrNull { it.second }
-            ?.first
-            ?: candidates.maxByOrNull { it.second }?.first
-    }
-
-    private fun collectScrollable(
-        node: AccessibilityNodeInfo,
-        output: MutableList<Pair<AccessibilityNodeInfo, Long>>,
-        depth: Int
-    ) {
-        if (depth > 16) return
-        if (node.isScrollable && node.isVisibleToUser) {
+    private fun findCommentMarker(node: AccessibilityNodeInfo, depth: Int): Rect? {
+        if (depth > 18) return null
+        val label = ((node.text?.toString() ?: "") + " " +
+            (node.contentDescription?.toString() ?: "")).lowercase()
+        val markers = listOf("评论", "comments", "add a comment", "添加评论", "post a comment")
+        if (markers.any { label.contains(it) }) {
             val bounds = Rect()
             node.getBoundsInScreen(bounds)
-            val area = bounds.width().coerceAtLeast(0).toLong() *
-                bounds.height().coerceAtLeast(0).toLong()
-            if (area > 0L) output.add(node to area)
+            if (!bounds.isEmpty) return bounds
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            collectScrollable(child, output, depth + 1)
+            val found = findCommentMarker(child, depth + 1)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun updateStatusThrottled(value: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastStatusAt > 2500L) {
+            saveStatus(value)
+            lastStatusAt = now
         }
     }
 
