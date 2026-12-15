@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_service_description">识别 TikTok 评论列表并辅助向下滚动；不会自动点赞。</string>
+</resources>
