@@ -60,7 +60,7 @@ private fun AssistantDashboard() {
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("TikTok 评论辅助", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("评论区导航与滚动控制", color = Muted, fontSize = 12.sp)
+                    Text("逐条确认点赞与评论区滚动", color = Muted, fontSize = 12.sp)
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
@@ -109,14 +109,14 @@ private fun AssistantDashboard() {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("使用说明", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text("• 启用无障碍服务后，打开 TikTok 并进入你选定的视频评论区。", color = Muted, fontSize = 13.sp)
-                    Text("• 点击「开始」后，辅助服务会尝试识别评论列表并向下滚动。", color = Muted, fontSize = 13.sp)
-                    Text("• 点赞操作由你在 TikTok 中自行确认；本版本不会自动点击点赞按钮。", color = Muted, fontSize = 13.sp)
+                    Text("• 点击「开始」后，进入评论区，屏幕上会尝试显示「确认点赞并看下一条」按钮。", color = Muted, fontSize = 13.sp)
+                    Text("• 每次都由你点击屏幕上的确认按钮；应用才会尝试给当前评论点赞，并滚动寻找下一条。", color = Muted, fontSize = 13.sp)
                     Text("• 你可以随时返回本应用暂停或停止辅助滚动。", color = Muted, fontSize = 13.sp)
                 }
             }
             Text(notice, color = Pink, fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text("提示：TikTok 界面或无障碍节点变化时，自动滚动可能无法识别评论列表。", color = Muted, fontSize = 10.sp)
+            Text("提示：按钮识别依赖 TikTok 暴露的无障碍文字；若 TikTok 未提供点赞按钮信息，应用无法准确定位。", color = Muted, fontSize = 10.sp)
         }
     }
 }
