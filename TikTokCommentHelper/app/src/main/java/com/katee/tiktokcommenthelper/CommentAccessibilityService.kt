@@ -123,7 +123,7 @@ class CommentAccessibilityService : AccessibilityService() {
             val text = (node.text?.toString().orEmpty() + " " +
                 node.contentDescription?.toString().orEmpty()).trim().lowercase()
             val rect = Rect().also { node.getBoundsInScreen(it) }
-            val inCommentArea = !rect.isEmpty && rect.centerY() > (header?.bottom ?: displayHeight * 0.30f) &&
+            val inCommentArea = !rect.isEmpty && rect.centerY() > (header?.bottom?.toFloat() ?: displayHeight * 0.30f) &&
                 rect.centerY() < displayHeight * 0.96f
             val positive = listOf("like", "赞", "喜欢").any { text == it || text.startsWith("$it ") || text.startsWith("$it,") }
             val alreadyLiked = listOf("unlike", "liked", "已赞", "已点赞", "取消点赞", "取消").any { text.contains(it) }
