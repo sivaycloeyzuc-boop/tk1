@@ -76,36 +76,44 @@ class CommentAccessibilityService : AccessibilityService() {
 
     private fun likeThenScroll() {
         val root = rootInActiveWindow
-        if (root == null) { setStatus("当前窗口不可读取；请回到 TikTok 评论区后重试。"); return }
+        if (root == null) {
+            setStatus("当前窗口不可读取；请回到 TikTok 评论区后重试。")
+            return
+        }
         val header = locateCommentsHeader(root)
         val target = locateLikeTarget(root, header)
         if (target == null) {
+            root.recycle()
             setStatus("未找到未点赞的评论按钮。请展开评论区并等待加载；本次没有执行点击。")
             return
         }
-        val clicked = clickNodeOrBounds(target)
-        if (!clicked) {
-            setStatus("已定位点赞控件，但系统拒绝点击；本次没有滚动。")
-            return
-        }
-        setStatus("点赞点击已发送，正在滚动到下一条评论。")
-        root.recycle()
+        // Important: a second dispatchGesture cancels the first one. Scroll only
+        // after the click action/gesture has actually completed.
+        val dispatched = clickNodeOrBounds(target, header)
         target.recycle()
-        scrollCommentList(header)
+        root.recycle()
+        if (!dispatched) {
+            setStatus("未能向点赞控件发送点击；本次没有滚动。")
+        } else {
+            setStatus("已发送点赞点击；等待点击完成后再滚动。")
+        }
     }
 
-    private fun clickNodeOrBounds(node: AccessibilityNodeInfo): Boolean {
+    private fun clickNodeOrBounds(node: AccessibilityNodeInfo, header: Rect?): Boolean {
         var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
-        repeat(6) {
-            val item = current ?: return@repeat
-            if (item.isClickable && item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                item.recycle()
-                return true
-            }
+        for (i in 0..5) {
+            val item = current ?: break
+            val clicked = item.isClickable &&
+                item.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             val parent = item.parent
             item.recycle()
+            if (clicked) {
+                android.os.Handler(mainLooper).postDelayed({ scrollCommentList(header) }, 350)
+                return true
+            }
             current = parent
         }
+
         val rect = Rect()
         node.getBoundsInScreen(rect)
         if (rect.isEmpty) return false
@@ -113,7 +121,15 @@ class CommentAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
             .build()
-        return dispatchGesture(gesture, null, null)
+        return dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                setStatus("点赞点击手势已完成，正在滚动到下一条评论。")
+                scrollCommentList(header)
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                setStatus("点赞点击手势被系统取消；没有执行滚动。")
+            }
+        }, null)
     }
 
     private fun locateLikeTarget(root: AccessibilityNodeInfo, header: Rect?): AccessibilityNodeInfo? {
