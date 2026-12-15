@@ -1,11 +1,13 @@
-
 name: Build Android APK
 
-"on":
+on:
   workflow_dispatch:
   push:
     branches:
       - main
+    paths:
+      - 'TikTokLikeAssistant-GitHub-Build/TikTokLikeAssistant/**'
+      - '.github/workflows/main.yml'
 
 permissions:
   contents: read
@@ -13,34 +15,28 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: TikTokLikeAssistant-GitHub-Build/TikTokLikeAssistant
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build debug APK
+        working-directory: TikTokLikeAssistant-GitHub-Build/TikTokLikeAssistant
+        run: |
+          gradle --version
+          gradle --no-daemon --stacktrace clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -48,3 +44,4 @@ jobs:
           name: TikTokLikeAssistant-APK
           path: TikTokLikeAssistant-GitHub-Build/TikTokLikeAssistant/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
