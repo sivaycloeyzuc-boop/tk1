@@ -79,7 +79,7 @@ class CommentScrollAccessibilityService : AccessibilityService() {
                 val clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 if (clicked) {
                     saveStatus("已按你的确认点击当前评论点赞，正在滚动到下一条")
-                    scrollComments(header)
+                    scrollComments(header!!)
                 } else {
                     saveStatus("已定位点赞按钮，但 TikTok 未接受点击；请尝试手动点击")
                 }
