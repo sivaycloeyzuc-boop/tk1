@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">TikTok 评论助手</string>
+    <string name="accessibility_description">在用户打开的 TikTok 评论区中辅助定位评论点赞控件；每次点赞前由用户确认。</string>
+</resources>
